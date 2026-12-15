@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Iron &amp; Fuel — Volume &amp; Bodyweight Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html {
+      font-size: 16px;
+      scroll-behavior: smooth;
+    }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background-color: #09090b;
+      color: #f4f4f5;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      overflow-x: hidden;
+      padding-top: var(--safe-top);
+      padding-bottom: calc(5.5rem + var(--safe-bottom));
+    }
+    input, select, button {
+      font-size: 1rem; /* >= 16px prevents iOS Safari auto-zoom */
+    }
+    .touch-btn {
+      min-height: 2.75rem;
+      touch-action: manipulation;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- Sticky Top Header -->
+  <header class="sticky top-0 z-30 border-b border-zinc-800/90 bg-zinc-950/90 backdrop-blur-md">
+    <div class="mx-auto flex max-w-2xl items-center justify-between gap-2 px-4 py-3">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <span class="inline-block h-2.5 w-2.5 rounded-full bg-emerald-400"></span>
+          <h1 class="truncate text-lg font-bold tracking-tight text-white">Iron &amp; Fuel</h1>
+        </div>
+        <p id="syncStatusText" class="truncate text-xs text-zinc-400">Connecting to Google Drive...</p>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <button
+          id="syncNowBtn"
+          type="button"
+          class="touch-btn rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-semibold text-emerald-400 active:scale-95"
+          title="Pull &amp; Sync with Google Drive"
+        >
+          Sync
+        </button>
+        <button
+          id="exportBtn"
+          type="button"
+          class="touch-btn rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-300 active:scale-95"
+        >
+          JSON
+        </button>
+      </div>
+    </div>
+
+    <!-- Date Selector Bar -->
+    <div class="mx-auto flex max-w-2xl items-center justify-between gap-2 border-t border-zinc-900 px-4 py-2">
+      <button
+        id="prevDateBtn"
+        type="button"
+        class="touch-btn flex w-11 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-base font-bold text-zinc-200 active:scale-95"
+        aria-label="Previous day"
+      >
+        &larr;
+      </button>
+
+      <div class="flex flex-1 items-center justify-center gap-2">
+        <input
+          id="activeDateInput"
+          type="date"
+          class="touch-btn w-full max-w-[11.5rem] rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-center text-sm font-semibold text-white focus:border-emerald-500 focus:outline-none"
+        />
+        <button
+          id="todayBtn"
+          type="button"
+          class="touch-btn rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 active:scale-95"
+        >
+          Today
+        </button>
+      </div>
+
+      <button
+        id="nextDateBtn"
+        type="button"
+        class="touch-btn flex w-11 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-base font-bold text-zinc-200 active:scale-95"
+        aria-label="Next day"
+      >
+        &rarr;
+      </button>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-2xl space-y-5 px-4 pt-4">
+
+    <!-- 1. Primary Telemetry: Workout Kilo Volume + Bodyweight Goal -->
+    <section class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <!-- Workout Volume Card -->
+      <div class="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Session Kilo Volume</span>
+          <span id="volumeDeltaBadge" class="rounded-full bg-zinc-800 px-2.5 py-0.5 text-xs font-semibold text-zinc-300">
+            Baseline
+          </span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="sessionVolumeValue" class="text-3xl font-extrabold tracking-tight text-white">0</span>
+          <span class="text-sm font-semibold text-emerald-400">kg</span>
+        </div>
+        <p id="sessionSummarySub" class="mt-1 text-xs text-zinc-400">0 exercises &bull; 0 sets &bull; 0 reps</p>
+      </div>
+
+      <!-- Bodyweight Progress Card -->
+      <div class="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Bodyweight Goal</span>
+          <span class="text-xs font-semibold text-sky-400">Target: 85.0 kg</span>
+        </div>
+        <div class="mt-2 flex items-center justify-between gap-2">
+          <div class="flex items-baseline gap-1.5">
+            <span id="currentBwDisplay" class="text-3xl font-extrabold tracking-tight text-white">80.0</span>
+            <span class="text-sm font-semibold text-sky-400">kg</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button
+              id="bwMinusBtn"
+              type="button"
+              class="touch-btn w-11 rounded-xl border border-zinc-700 bg-zinc-800 text-base font-bold text-zinc-200 active:scale-95"
+            >
+              &minus;
+            </button>
+            <button
+              id="bwPlusBtn"
+              type="button"
+              class="touch-btn w-11 rounded-xl border border-zinc-700 bg-zinc-800 text-base font-bold text-sky-300 active:scale-95"
+            >
+              +
+            </button>
+          </div>
+        </div>
+        <div class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-zinc-800">
+          <div id="bwProgressBar" class="h-full rounded-full bg-sky-400 transition-all duration-300" style="width: 11%"></div>
+        </div>
+        <p id="bwRemainingText" class="mt-1.5 text-xs text-zinc-400">5.0 kg remaining to 85.0 kg</p>
+      </div>
+    </section>
+
+    <!-- 2. Logged Workout Dates Strip -->
+    <section id="loggedDatesSection" class="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-3.5">
+      <div class="mb-2 flex items-center justify-between">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Logged Workout Dates</h2>
+        <span id="totalSessionsBadge" class="text-xs font-medium text-zinc-400">0 sessions</span>
+      </div>
+      <div id="loggedDatesList" class="no-scrollbar flex gap-2 overflow-x-auto pb-1"></div>
+    </section>
+
+    <!-- 3. Volume & Bodyweight Progression Chart -->
+    <section class="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
+      <div class="mb-3 flex items-center justify-between gap-2">
+        <div>
+          <h2 id="chartTitle" class="text-sm font-bold text-white">Kilo Volume Progression</h2>
+          <p id="chartSubtitle" class="text-xs text-zinc-400">Tap any bar to open that workout date</p>
+        </div>
+        <div class="flex rounded-xl border border-zinc-800 bg-zinc-950 p-1">
+          <button
+            id="chartModeVolumeBtn"
+            type="button"
+            class="rounded-lg bg-emerald-500/20 px-2.5 py-1 text-xs font-semibold text-emerald-300"
+          >
+            Volume
+          </button>
+          <button
+            id="chartModeBwBtn"
+            type="button"
+            class="rounded-lg px-2.5 py-1 text-xs font-semibold text-zinc-400"
+          >
+            Weight
+          </button>
+        </div>
+      </div>
+      <div id="progressionChart" class="flex h-36 items-end gap-2 pt-4"></div>
+    </section>
+
+    <!-- 4. Log Exercise (Individual Sets) -->
+    <section id="logWorkoutSection" class="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4">
+      <h2 class="text-base font-bold text-white">Log Exercise</h2>
+
+      <!-- Quick Exercise Chips -->
+      <div class="no-scrollbar mt-2.5 flex gap-1.5 overflow-x-auto pb-1">
+        <button type="button" data-preset="Bench Press|62.5" class="preset-chip shrink-0 rounded-xl border border-zinc-700 bg-zinc-800/90 px-3 py-2 text-xs font-semibold text-zinc-200 active:scale-95">Bench 62.5</button>
+        <button type="button" data-preset="Barbell Rows|62.5" class="preset-chip shrink-0 rounded-xl border border-zinc-700 bg-zinc-800/90 px-3 py-2 text-xs font-semibold text-zinc-200 active:scale-95">Rows 62.5</button>
+        <button type="button" data-preset="Overhead Press|35" class="preset-chip shrink-0 rounded-xl border border-zinc-700 bg-zinc-800/90 px-3 py-2 text-xs font-semibold text-zinc-200 active:scale-95">OHP 35</button>
+        <button type="button" data-preset="Lateral Raises|7.5" class="preset-chip shrink-0 rounded-xl border border-zinc-700 bg-zinc-800/90 px-3 py-2 text-xs font-semibold text-zinc-200 active:scale-95">Lat Raise 7.5</button>
+        <button type="button" data-preset="DB Curls|7.5" class="preset-chip shrink-0 rounded-xl border border-zinc-700 bg-zinc-800/90 px-3 py-2 text-xs font-semibold text-zinc-200 active:scale-95">DB Curls 7.5</button>
+        <button type="button" data-preset="DB Skull Crushers|7.5" class="preset-chip shrink-0 rounded-xl border border-zinc-700 bg-zinc-800/90 px-3 py-2 text-xs font-semibold text-zinc-200 active:scale-95">Skull Crush 7.5</button>
+        <button type="button" data-preset="Squats|0" class="preset-chip shrink-0 rounded-xl border border-zinc-700 bg-zinc-800/90 px-3 py-2 text-xs font-semibold text-zinc-200 active:scale-95">Squats BW</button>
+        <button type="button" data-preset="Pull-ups|0" class="preset-chip shrink-0 rounded-xl border border-zinc-700 bg-zinc-800/90 px-3 py-2 text-xs font-semibold text-zinc-200 active:scale-95">Pull-ups BW</button>
+      </div>
+
+      <form id="addLiftForm" class="mt-3 space-y-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div class="sm:col-span-2">
+            <label for="liftNameInput" class="mb-1 block text-xs font-semibold text-zinc-400">Exercise Name</label>
+            <input
+              id="liftNameInput"
+              type="text"
+              required
+              placeholder="e.g. Bench Press"
+              class="touch-btn w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label for="liftWeightInput" class="mb-1 block text-xs font-semibold text-zinc-400">Load (kg)</label>
+            <input
+              id="liftWeightInput"
+              type="number"
+              step="0.5"
+              min="0"
+              value="62.5"
+              required
+              class="touch-btn w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-white focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <!-- Draft Individual Sets -->
+        <div>
+          <div class="mb-1.5 flex items-center justify-between">
+            <span class="text-xs font-semibold text-zinc-400">Individual Sets (Reps)</span>
+            <button
+              id="addDraftSetBtn"
+              type="button"
+              class="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-300 active:scale-95"
+            >
+              + Add Set
+            </button>
+          </div>
+          <div id="draftSetsContainer" class="grid grid-cols-3 gap-2 sm:grid-cols-4"></div>
+        </div>
+
+        <button
+          type="submit"
+          class="touch-btn w-full rounded-xl bg-emerald-500 px-4 py-3 text-base font-bold text-zinc-950 shadow-lg shadow-emerald-500/10 active:scale-[0.99]"
+        >
+          Save Exercise to Workout
+        </button>
+      </form>
+    </section>
+
+    <!-- 5. Active Day Workout Cards -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 id="activeWorkoutHeading" class="text-base font-bold text-white">Workout Log</h2>
+        <span id="activeWorkoutCount" class="text-xs text-zinc-400">0 exercises</span>
+      </div>
+      <div id="workoutCardsList" class="space-y-3"></div>
+    </section>
+
+    <!-- 6. Secondary Section: Calorie Intake -->
+    <section id="calorieSection" class="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-white">Daily Calorie Intake</h2>
+          <p class="text-xs text-zinc-400">Surplus fuel toward 85 kg</p>
+        </div>
+        <div class="text-right">
+          <span id="totalCaloriesValue" class="text-xl font-extrabold text-amber-400">0</span>
+          <span class="text-xs font-semibold text-zinc-400">kcal</span>
+        </div>
+      </div>
+
+      <form id="addCalorieForm" class="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+        <input
+          id="foodNameInput"
+          type="text"
+          required
+          placeholder="Meal (e.g. Chicken, rice &amp; 3 tbsp olive oil)"
+          class="touch-btn rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none sm:col-span-6"
+        />
+        <input
+          id="foodKcalInput"
+          type="number"
+          min="1"
+          required
+          placeholder="kcal"
+          class="touch-btn rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none sm:col-span-3"
+        />
+        <button
+          type="submit"
+          class="touch-btn rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-zinc-950 active:scale-95 sm:col-span-3"
+        >
+          + Add Meal
+        </button>
+      </form>
+
+      <div id="calorieList" class="mt-3 space-y-2"></div>
+    </section>
+  </main>
+
+  <!-- Sticky Bottom Quick Bar -->
+  <nav
+    class="fixed bottom-0 left-0 right-0 z-30 border-t border-zinc-800 bg-zinc-950/95 backdrop-blur-md"
+    style="padding-bottom: var(--safe-bottom);"
+  >
+    <div class="mx-auto grid max-w-2xl grid-cols-3 gap-2 px-4 py-2">
+      <a
+        href="#logWorkoutSection"
+        class="touch-btn flex items-center justify-center rounded-xl bg-emerald-500/15 text-xs font-bold text-emerald-300"
+      >
+        + Log Lift
+      </a>
+      <a
+        href="#loggedDatesSection"
+        class="touch-btn flex items-center justify-center rounded-xl bg-zinc-900 text-xs font-bold text-zinc-200"
+      >
+        Dates
+      </a>
+      <a
+        href="#calorieSection"
+        class="touch-btn flex items-center justify-center rounded-xl bg-amber-500/15 text-xs font-bold text-amber-300"
+      >
+        + Calories
+      </a>
+    </div>
+  </nav>
+
+  <script>
+    // Embedded Google Apps Script Web App Bridge & Secret
+    const DRIVE_WEB_APP_URL =
+      "https://script.google.com/macros/s/AKfycbw9sLmn5KamVUdZZsJZYh0IQATF8yrdU7Vt5Ll102hUuQIMehwSbsc_hn6-ijAWYvOQ/exec";
+    const SYNC_SECRET = "Batuhanssecret1";
+    const STORAGE_KEY = "iron_fuel_tracker_v2";
+    const GOAL_BW_KG = 85.0;
+    const START_BW_KG = 79.4;
+
+    // Pre-loaded workout & bodyweight history
+    const SEED_STATE = {
+      updatedAt: 1733335200000, // 2026-12-04 baseline
+      workouts: [
+        {
+          date: "2026-10-19",
+          lifts: [
+            { id: "seed-1-1", name: "Pull-ups", weightKg: 0, sets: [{ reps: 6 }, { reps: 6 }, { reps: 5 }] },
+            { id: "seed-1-2", name: "Barbell Rows", weightKg: 50, sets: [{ reps: 10 }, { reps: 10 }, { reps: 10 }] },
+            { id: "seed-1-3", name: "Barbell Curls", weightKg: 25, sets: [{ reps: 8 }, { reps: 8 }, { reps: 7 }] }
+          ]
+        },
+        {
+          date: "2026-10-24",
+          lifts: [
+            { id: "seed-2-1", name: "Bench Press", weightKg: 55, sets: [{ reps: 10 }, { reps: 10 }, { reps: 9 }] },
+            { id: "seed-2-2", name: "Overhead Press", weightKg: 30, sets: [{ reps: 10 }, { reps: 9 }, { reps: 8 }] },
+            { id: "seed-2-3", name: "Lateral Raises", weightKg: 7.5, sets: [{ reps: 10 }, { reps: 10 }, { reps: 10 }] }
+          ]
+        },
+        {
+          date: "2026-10-31",
+          lifts: [
+            { id: "seed-3-1", name: "Pull-ups", weightKg: 0, sets: [{ reps: 7 }, { reps: 6 }, { reps: 6 }] },
+            { id: "seed-3-2", name: "Barbell Rows", weightKg: 57.5, sets: [{ reps: 10 }, { reps: 10 }, { reps: 10 }] },
+            { id: "seed-3-3", name: "Barbell Curls", weightKg: 25, sets: [{ reps: 10 }, { reps: 9 }, { reps: 8 }] }
+          ]
+        },
+        {
+          date: "2026-11-07",
+          lifts: [
+            { id: "seed-4-1", name: "Bench Press", weightKg: 62.5, sets: [{ reps: 10 }, { reps: 10 }, { reps: 10 }] },
+            { id: "seed-4-2", name: "Overhead Press", weightKg: 35, sets: [{ reps: 10 }, { reps: 9 }, { reps: 8 }, { reps: 7 }] }
+          ]
+        },
+        {
+          date: "2026-11-13",
+          lifts: [
+            { id: "seed-5-1", name: "Pull-ups", weightKg: 0, sets: [{ reps: 7 }, { reps: 7 }, { reps: 7 }] },
+            { id: "seed-5-2", name: "Barbell Rows", weightKg: 62.5, sets: [{ reps: 10 }, { reps: 10 }, { reps: 10 }] },
+            { id: "seed-5-3", name: "Lateral Raises", weightKg: 7.5, sets: [{ reps: 10 }, { reps: 13 }, { reps: 15 }] },
+            { id: "seed-5-4", name: "DB Curls", weightKg: 7.5, sets: [{ reps: 15 }, { reps: 13 }] }
+          ]
+        },
+        {
+          date: "2026-12-04",
+          lifts: [
+            { id: "seed-6-1", name: "DB Skull Crushers", weightKg: 7.5, sets: [{ reps: 10 }, { reps: 9 }, { reps: 8 }] },
+            { id: "seed-6-2", name: "Lateral Raises", weightKg: 7.5, sets: [{ reps: 10 }, { reps: 9 }, { reps: 9 }] },
+            { id: "seed-6-3", name: "DB Curls", weightKg: 7.5, sets: [{ reps: 10 }, { reps: 10 }, { reps: 10 }, { reps: 10 }] },
+            { id: "seed-6-4", name: "Squats", weightKg: 0, sets: [{ reps: 10 }, { reps: 10 }, { reps: 10 }] }
+          ]
+        }
+      ],
+      bodyweights: [
+        { date: "2026-10-19", weightKg: 79.4 },
+        { date: "2026-11-13", weightKg: 79.8 },
+        { date: "2026-12-04", weightKg: 80.0 }
+      ],
+      calories: []
+    };
+
+    function todayISO() {
+      const d = new Date();
+      const offset = d.getTimezoneOffset() * 60000;
+      return new Date(d.getTime() - offset).toISOString().slice(0, 10);
+    }
+
+    // Strict pruning: never leaves empty sets, empty lifts, or empty date objects
+    function pruneEmptyRecords(raw) {
+      const cleanWorkouts = (Array.isArray(raw?.workouts) ? raw.workouts : [])
+        .map((session) => {
+          const cleanLifts = (Array.isArray(session?.lifts) ? session.lifts : [])
+            .map((lift) => {
+              const cleanSets = (Array.isArray(lift?.sets) ? lift.sets : []).filter(
+                (s) => Number(s?.reps) > 0
+              );
+              if (!lift?.name || cleanSets.length === 0) return null;
+              return {
+                id: lift.id || `lift-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                name: String(lift.name).trim(),
+                weightKg: Number(lift.weightKg) || 0,
+                sets: cleanSets.map((s) => ({ reps: Number(s.reps) }))
+              };
+            })
+            .filter(Boolean);
+
+          if (!session?.date || cleanLifts.length === 0) return null;
+          return { date: session.date, lifts: cleanLifts };
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      const cleanBodyweights = (Array.isArray(raw?.bodyweights) ? raw.bodyweights : [])
+        .filter((b) => b?.date && Number(b?.weightKg) > 0)
+        .map((b) => ({ date: b.date, weightKg: Number(Number(b.weightKg).toFixed(1)) }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      const cleanCalories = (Array.isArray(raw?.calories) ? raw.calories : [])
+        .filter((c) => c?.date && c?.name && Number(c?.kcal) > 0)
+        .map((c) => ({
+          id: c.id || `cal-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          date: c.date,
+          name: String(c.name).trim(),
+          kcal: Number(c.kcal)
+        }));
+
+      return {
+        updatedAt: Number(raw?.updatedAt) || 0,
+        workouts: cleanWorkouts,
+        bodyweights: cleanBodyweights,
+        calories: cleanCalories
+      };
+    }
+
+    function loadLocalState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          return pruneEmptyRecords(JSON.parse(saved));
+        }
+      } catch (e) {
+        console.warn("Local storage read failed:", e);
+      }
+      const seeded = pruneEmptyRecords(SEED_STATE);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
+      return seeded;
+    }
+
+    let state = loadLocalState();
+    let activeDate = todayISO();
+    let draftSets = [10, 10, 10];
+    let chartMode = "volume"; // "volume" | "bw"
+    let isSyncing = false;
+
+    function setSyncStatus(text, tone = "neutral") {
+      const el = document.getElementById("syncStatusText");
+      el.textContent = text;
+      el.className =
+        "truncate text-xs " +
+        (tone === "ok"
+          ? "text-emerald-400"
+          : tone === "err"
+          ? "text-rose-400"
+          : tone === "busy"
+          ? "text-amber-300"
+          : "text-zinc-400");
+    }
+
+    function saveLocalOnly(nextState) {
+      state = pruneEmptyRecords(nextState);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    async function pushToGoogleDrive() {
+      if (isSyncing) return;
+      isSyncing = true;
+      setSyncStatus("Saving to Google Drive...", "busy");
+      try {
+        const payload = {
+          key: SYNC_SECRET,
+          data: state
+        };
+        const res = await fetch(DRIVE_WEB_APP_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+        if (!json.ok) {
+          throw new Error(json.error || "Drive write rejected");
+        }
+        const timeLabel = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        setSyncStatus(`Synced to Drive at ${timeLabel}`, "ok");
+      } catch (err) {
+        console.error("Drive push error:", err);
+        setSyncStatus("Saved locally (Drive offline)", "err");
+      } finally {
+        isSyncing = false;
+      }
+    }
+
+    async function pullAndReconcileDrive() {
+      if (isSyncing) return;
+      isSyncing = true;
+      setSyncStatus("Syncing with Google Drive...", "busy");
+      try {
+        const url = `${DRIVE_WEB_APP_URL}?key=${encodeURIComponent(SYNC_SECRET)}&t=${Date.now()}`;
+        const res = await fetch(url);
+        const json = await res.json();
+        if (!json.ok) {
+          throw new Error(json.error || "Drive read failed");
+        }
+        const remote = pruneEmptyRecords(json.data || {});
+        if (remote.updatedAt > state.updatedAt) {
+          saveLocalOnly(remote);
+          renderAll();
+          const timeLabel = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          setSyncStatus(`Pulled latest from Drive (${timeLabel})`, "ok");
+        } else if (state.updatedAt > remote.updatedAt) {
+          isSyncing = false;
+          await pushToGoogleDrive();
+          return;
+        } else {
+          const timeLabel = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          setSyncStatus(`Up to date with Drive (${timeLabel})`, "ok");
+        }
+      } catch (err) {
+        console.error("Drive sync error:", err);
+        setSyncStatus("Offline mode (local cache active)", "err");
+      } finally {
+        isSyncing = false;
+      }
+    }
+
+    async function commitChange(mutatorFn) {
+      const draft = structuredClone(state);
+      mutatorFn(draft);
+      draft.updatedAt = Date.now();
+      saveLocalOnly(draft);
+      renderAll();
+      await pushToGoogleDrive();
+    }
+
+    // Volume & Math Helpers
+    function calcLiftVolume(lift) {
+      const w = Number(lift.weightKg) || 0;
+      const reps = (lift.sets || []).reduce((sum, s) => sum + (Number(s.reps) || 0), 0);
+      return Number((w * reps).toFixed(2));
+    }
+
+    function calcSessionVolume(session) {
+      if (!session || !Array.isArray(session.lifts)) return 0;
+      return Number(
+        session.lifts.reduce((sum, lift) => sum + calcLiftVolume(lift), 0).toFixed(2)
+      );
+    }
+
+    function formatShortDate(iso) {
+      const [y, m, d] = iso.split("-").map(Number);
+      const dt = new Date(y, m - 1, d);
+      return dt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    }
+
+    function getLatestBodyweightUpTo(dateStr) {
+      const valid = state.bodyweights.filter((b) => b.date <= dateStr);
+      if (valid.length > 0) return valid[valid.length - 1].weightKg;
+      if (state.bodyweights.length > 0) return state.bodyweights[state.bodyweights.length - 1].weightKg;
+      return 80.0;
+    }
+
+    // Rendering
+    function renderDraftSets() {
+      const container = document.getElementById("draftSetsContainer");
+      container.innerHTML = "";
+      draftSets.forEach((reps, idx) => {
+        const wrap = document.createElement("div");
+        wrap.className = "flex items-center justify-between rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1.5";
+        wrap.innerHTML = `
+          <span class="text-xs font-semibold text-zinc-400">S${idx + 1}</span>
+          <input
+            type="number"
+            min="1"
+            max="200"
+            value="${reps}"
+            data-draft-idx="${idx}"
+            class="draft-rep-input w-12 bg-transparent text-center text-sm font-bold text-white focus:outline-none"
+          />
+          <button
+            type="button"
+            data-remove-draft="${idx}"
+            class="text-xs font-bold text-zinc-500 hover:text-rose-400 px-1"
+            aria-label="Remove set"
+          >&times;</button>
+        `;
+        container.appendChild(wrap);
+      });
+
+      container.querySelectorAll(".draft-rep-input").forEach((inp) => {
+        inp.addEventListener("change", (e) => {
+          const i = Number(e.target.dataset.draftIdx);
+          draftSets[i] = Math.max(1, Number(e.target.value) || 1);
+        });
+      });
+
+      container.querySelectorAll("[data-remove-draft]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          if (draftSets.length <= 1) return;
+          const i = Number(e.currentTarget.dataset.removeDraft);
+          draftSets.splice(i, 1);
+          renderDraftSets();
+        });
+      });
+    }
+
+    function renderTelemetry() {
+      const sessionIdx = state.workouts.findIndex((w) => w.date === activeDate);
+      const currentSession = sessionIdx >= 0 ? state.workouts[sessionIdx] : null;
+      const vol = calcSessionVolume(currentSession);
+
+      let totalSets = 0;
+      let totalReps = 0;
+      const liftCount = currentSession ? currentSession.lifts.length : 0;
+      if (currentSession) {
+        currentSession.lifts.forEach((l) => {
+          totalSets += l.sets.length;
+          totalReps += l.sets.reduce((s, x) => s + x.reps, 0);
+        });
+      }
+
+      document.getElementById("sessionVolumeValue").textContent = vol.toLocaleString();
+      document.getElementById("sessionSummarySub").textContent =
+        `${liftCount} exercise${liftCount === 1 ? "" : "s"} \u2022 ${totalSets} sets \u2022 ${totalReps} reps`;
+
+      // Delta vs previous logged session
+      const badge = document.getElementById("volumeDeltaBadge");
+      let prevSession = null;
+      if (sessionIdx > 0) {
+        prevSession = state.workouts[sessionIdx - 1];
+      } else if (sessionIdx === -1) {
+        const earlier = state.workouts.filter((w) => w.date < activeDate);
+        if (earlier.length > 0) prevSession = earlier[earlier.length - 1];
+      }
+
+      if (!currentSession || !prevSession) {
+        badge.textContent = prevSession ? "No lifts today" : "Baseline";
+        badge.className = "rounded-full bg-zinc-800 px-2.5 py-0.5 text-xs font-semibold text-zinc-300";
+      } else {
+        const diff = Number((vol - calcSessionVolume(prevSession)).toFixed(2));
+        if (diff > 0) {
+          badge.textContent = `+${diff.toLocaleString()} kg vs prev`;
+          badge.className = "rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-semibold text-emerald-300";
+        } else if (diff < 0) {
+          badge.textContent = `${diff.toLocaleString()} kg vs prev`;
+          badge.className = "rounded-full bg-rose-500/20 px-2.5 py-0.5 text-xs font-semibold text-rose-300";
+        } else {
+          badge.textContent = "0 kg vs prev";
+          badge.className = "rounded-full bg-zinc-800 px-2.5 py-0.5 text-xs font-semibold text-zinc-300";
+        }
+      }
+
+      // Bodyweight telemetry
+      const bw = getLatestBodyweightUpTo(activeDate);
+      const remaining = Math.max(0, Number((GOAL_BW_KG - bw).toFixed(1)));
+      const pct = Math.min(100, Math.max(0, ((bw - START_BW_KG) / (GOAL_BW_KG - START_BW_KG)) * 100));
+      document.getElementById("currentBwDisplay").textContent = bw.toFixed(1);
+      document.getElementById("bwProgressBar").style.width = `${pct.toFixed(1)}%`;
+      document.getElementById("bwRemainingText").textContent =
+        remaining === 0 ? "Target 85.0 kg reached!" : `${remaining.toFixed(1)} kg remaining to 85.0 kg`;
+    }
+
+    function renderLoggedDates() {
+      const list = document.getElementById("loggedDatesList");
+      document.getElementById("totalSessionsBadge").textContent =
+        `${state.workouts.length} session${state.workouts.length === 1 ? "" : "s"}`;
+
+      list.innerHTML = "";
+      if (state.workouts.length === 0) {
+        list.innerHTML = `<p class="text-xs text-zinc-500">No workouts logged yet.</p>`;
+        return;
+      }
+
+      [...state.workouts].reverse().forEach((session) => {
+        const vol = calcSessionVolume(session);
+        const isActive = session.date === activeDate;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className =
+          "touch-btn shrink-0 rounded-xl border px-3 py-2 text-left transition active:scale-95 " +
+          (isActive
+            ? "border-emerald-400 bg-emerald-500/15 text-white"
+            : "border-zinc-800 bg-zinc-950 text-zinc-300");
+        btn.innerHTML = `
+          <div class="text-xs font-bold">${formatShortDate(session.date)}</div>
+          <div class="text-[11px] font-semibold ${isActive ? "text-emerald-300" : "text-zinc-400"}">${vol.toLocaleString()} kg</div>
+        `;
+        btn.addEventListener("click", () => {
+          activeDate = session.date;
+          renderAll();
+        });
+        list.appendChild(btn);
+      });
+    }
+
+    function renderChart() {
+      const container = document.getElementById("progressionChart");
+      const title = document.getElementById("chartTitle");
+      const sub = document.getElementById("chartSubtitle");
+      const volBtn = document.getElementById("chartModeVolumeBtn");
+      const bwBtn = document.getElementById("chartModeBwBtn");
+
+      if (chartMode === "volume") {
+        title.textContent = "Kilo Volume Progression";
+        sub.textContent = "Tap any bar to open that workout date";
+        volBtn.className = "rounded-lg bg-emerald-500/20 px-2.5 py-1 text-xs font-semibold text-emerald-300";
+        bwBtn.className = "rounded-lg px-2.5 py-1 text-xs font-semibold text-zinc-400";
+
+        const items = state.workouts.slice(-8);
+        container.innerHTML = "";
+        if (items.length === 0) {
+          container.innerHTML = `<p class="m-auto text-xs text-zinc-500">Log a workout to see progression</p>`;
+          return;
+        }
+        const maxVol = Math.max(...items.map(calcSessionVolume), 1);
+        items.forEach((session) => {
+          const vol = calcSessionVolume(session);
+          const heightPct = Math.max(12, Math.round((vol / maxVol) * 100));
+          const isSelected = session.date === activeDate;
+          const col = document.createElement("button");
+          col.type = "button";
+          col.className = "group flex flex-1 flex-col items-center justify-end gap-1 h-full focus:outline-none";
+          col.innerHTML = `
+            <span class="text-[10px] font-semibold ${isSelected ? "text-emerald-300" : "text-zinc-400"}">${vol}</span>
+            <div class="w-full max-w-[2.25rem] rounded-t-lg transition-all ${
+              isSelected ? "bg-emerald-400" : "bg-zinc-700 group-hover:bg-zinc-600"
+            }" style="height: ${heightPct}%"></div>
+            <span class="text-[10px] font-medium ${isSelected ? "text-white" : "text-zinc-500"}">${formatShortDate(session.date)}</span>
+          `;
+          col.addEventListener("click", () => {
+            activeDate = session.date;
+            renderAll();
+          });
+          container.appendChild(col);
+        });
+      } else {
+        title.textContent = "Bodyweight Trend (Goal: 85.0 kg)";
+        sub.textContent = "Tap any entry to view that date";
+        bwBtn.className = "rounded-lg bg-sky-500/20 px-2.5 py-1 text-xs font-semibold text-sky-300";
+        volBtn.className = "rounded-lg px-2.5 py-1 text-xs font-semibold text-zinc-400";
+
+        const items = state.bodyweights.slice(-8);
+        container.innerHTML = "";
+        if (items.length === 0) {
+          container.innerHTML = `<p class="m-auto text-xs text-zinc-500">No bodyweight entries yet</p>`;
+          return;
+        }
+        const minW = Math.min(...items.map((b) => b.weightKg)) - 1;
+        const maxW = Math.max(...items.map((b) => b.weightKg), GOAL_BW_KG);
+        const span = Math.max(maxW - minW, 1);
+
+        items.forEach((entry) => {
+          const heightPct = Math.max(16, Math.round(((entry.weightKg - minW) / span) * 100));
+          const isSelected = entry.date === activeDate;
+          const col = document.createElement("button");
+          col.type = "button";
+          col.className = "group flex flex-1 flex-col items-center justify-end gap-1 h-full focus:outline-none";
+          col.innerHTML = `
+            <span class="text-[10px] font-semibold ${isSelected ? "text-sky-300" : "text-zinc-400"}">${entry.weightKg.toFixed(1)}</span>
+            <div class="w-full max-w-[2.25rem] rounded-t-lg transition-all ${
+              isSelected ? "bg-sky-400" : "bg-zinc-700 group-hover:bg-zinc-600"
+            }" style="height: ${heightPct}%"></div>
+            <span class="text-[10px] font-medium ${isSelected ? "text-white" : "text-zinc-500"}">${formatShortDate(entry.date)}</span>
+          `;
+          col.addEventListener("click", () => {
+            activeDate = entry.date;
+            renderAll();
+          });
+          container.appendChild(col);
+        });
+      }
+    }
+
+    function renderWorkoutCards() {
+      const heading = document.getElementById("activeWorkoutHeading");
+      const countBadge = document.getElementById("activeWorkoutCount");
+      const list = document.getElementById("workoutCardsList");
+
+      heading.textContent = `Workout Log \u2022 ${formatShortDate(activeDate)}`;
+      const session = state.workouts.find((w) => w.date === activeDate);
+      const lifts = session ? session.lifts : [];
+      countBadge.textContent = `${lifts.length} exercise${lifts.length === 1 ? "" : "s"}`;
+
+      list.innerHTML = "";
+      if (lifts.length === 0) {
+        list.innerHTML = `
+          <div class="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/30 p-6 text-center">
+            <p class="text-sm font-medium text-zinc-400">No exercises logged for ${formatShortDate(activeDate)}.</p>
+            <p class="mt-1 text-xs text-zinc-500">Use the form above to add sets and auto-sync to Drive.</p>
+          </div>
+        `;
+        return;
+      }
+
+      lifts.forEach((lift) => {
+        const vol = calcLiftVolume(lift);
+        const card = document.createElement("div");
+        card.className = "rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4";
+
+        const setsHtml = lift.sets
+          .map(
+            (s, sIdx) => `
+            <button
+              type="button"
+              data-lift-id="${lift.id}"
+              data-set-idx="${sIdx}"
+              class="set-pill touch-btn flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs font-bold text-zinc-100 active:scale-95"
+              title="Tap to +1 rep, or hold/use minus to reduce"
+            >
+              <span class="text-zinc-400">S${sIdx + 1}:</span>
+              <span class="text-emerald-300">${s.reps}</span>
+            </button>
+          `
+          )
+          .join("");
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 class="text-base font-bold text-white">${lift.name}</h3>
+              <p class="text-xs font-semibold text-zinc-400">
+                ${lift.weightKg === 0 ? "Bodyweight (0 kg)" : `${lift.weightKg} kg`} &bull;
+                <span class="text-emerald-400">${vol.toLocaleString()} kg volume</span>
+              </p>
+            </div>
+            <button
+              type="button"
+              data-delete-lift="${lift.id}"
+              class="touch-btn rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 active:scale-95"
+            >
+              Delete
+            </button>
+          </div>
+
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            ${setsHtml}
+            <button
+              type="button"
+              data-add-set="${lift.id}"
+              class="touch-btn rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-300 active:scale-95"
+            >
+              + Add Set
+            </button>
+            <button
+              type="button"
+              data-pop-set="${lift.id}"
+              class="touch-btn rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-semibold text-zinc-400 active:scale-95"
+            >
+              &minus; Last Set
+            </button>
+          </div>
+          <p class="mt-2 text-[11px] text-zinc-500">Tap any set pill to add +1 rep (auto-saves to Drive)</p>
+        `;
+
+        list.appendChild(card);
+      });
+
+      // Tap set pill -> +1 rep
+      list.querySelectorAll(".set-pill").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const liftId = e.currentTarget.dataset.liftId;
+          const setIdx = Number(e.currentTarget.dataset.setIdx);
+          commitChange((draft) => {
+            const s = draft.workouts.find((w) => w.date === activeDate);
+            const l = s?.lifts.find((x) => x.id === liftId);
+            if (l && l.sets[setIdx]) {
+              l.sets[setIdx].reps += 1;
+            }
+          });
+        });
+      });
+
+      // + Add Set (copies reps from last set)
+      list.querySelectorAll("[data-add-set]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const liftId = e.currentTarget.dataset.addSet;
+          commitChange((draft) => {
+            const s = draft.workouts.find((w) => w.date === activeDate);
+            const l = s?.lifts.find((x) => x.id === liftId);
+            if (l) {
+              const lastReps = l.sets.length > 0 ? l.sets[l.sets.length - 1].reps : 10;
+              l.sets.push({ reps: lastReps });
+            }
+          });
+        });
+      });
+
+      // - Last Set (prunes lift & date automatically if 0 sets remain)
+      list.querySelectorAll("[data-pop-set]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const liftId = e.currentTarget.dataset.popSet;
+          commitChange((draft) => {
+            const s = draft.workouts.find((w) => w.date === activeDate);
+            const l = s?.lifts.find((x) => x.id === liftId);
+            if (l && l.sets.length > 0) {
+              l.sets.pop();
+            }
+          });
+        });
+      });
+
+      // Delete full exercise record (removes empty date automatically via pruneEmptyRecords)
+      list.querySelectorAll("[data-delete-lift]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const liftId = e.currentTarget.dataset.deleteLift;
+          commitChange((draft) => {
+            const s = draft.workouts.find((w) => w.date === activeDate);
+            if (s) {
+              s.lifts = s.lifts.filter((x) => x.id !== liftId);
+            }
+          });
+        });
+      });
+    }
+
+    function renderCalories() {
+      const dayItems = state.calories.filter((c) => c.date === activeDate);
+      const total = dayItems.reduce((sum, item) => sum + item.kcal, 0);
+      document.getElementById("totalCaloriesValue").textContent = total.toLocaleString();
+
+      const list = document.getElementById("calorieList");
+      list.innerHTML = "";
+      dayItems.forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5";
+        row.innerHTML = `
+          <div>
+            <p class="text-sm font-semibold text-zinc-100">${item.name}</p>
+            <p class="text-xs font-semibold text-amber-400">${item.kcal} kcal</p>
+          </div>
+          <button
+            type="button"
+            data-del-cal="${item.id}"
+            class="touch-btn rounded-lg px-2.5 py-1 text-xs font-semibold text-rose-400"
+          >
+            Delete
+          </button>
+        `;
+        list.appendChild(row);
+      });
+
+      list.querySelectorAll("[data-del-cal]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const id = e.currentTarget.dataset.delCal;
+          commitChange((draft) => {
+            draft.calories = draft.calories.filter((c) => c.id !== id);
+          });
+        });
+      });
+    }
+
+    function renderAll() {
+      document.getElementById("activeDateInput").value = activeDate;
+      renderTelemetry();
+      renderLoggedDates();
+      renderChart();
+      renderWorkoutCards();
+      renderCalories();
+    }
+
+    // Event Listeners
+    document.getElementById("activeDateInput").addEventListener("change", (e) => {
+      if (e.target.value) {
+        activeDate = e.target.value;
+        renderAll();
+      }
+    });
+
+    document.getElementById("todayBtn").addEventListener("click", () => {
+      activeDate = todayISO();
+      renderAll();
+    });
+
+    document.getElementById("prevDateBtn").addEventListener("click", () => {
+      const [y, m, d] = activeDate.split("-").map(Number);
+      const dt = new Date(y, m - 1, d - 1);
+      activeDate = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+      renderAll();
+    });
+
+    document.getElementById("nextDateBtn").addEventListener("click", () => {
+      const [y, m, d] = activeDate.split("-").map(Number);
+      const dt = new Date(y, m - 1, d + 1);
+      activeDate = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+      renderAll();
+    });
+
+    // Bodyweight quick step buttons (-0.1 / +0.1 kg)
+    function adjustBodyweight(delta) {
+      const current = getLatestBodyweightUpTo(activeDate);
+      const next = Number((current + delta).toFixed(1));
+      commitChange((draft) => {
+        const existing = draft.bodyweights.find((b) => b.date === activeDate);
+        if (existing) {
+          existing.weightKg = next;
+        } else {
+          draft.bodyweights.push({ date: activeDate, weightKg: next });
+        }
+      });
+    }
+
+    document.getElementById("bwMinusBtn").addEventListener("click", () => adjustBodyweight(-0.1));
+    document.getElementById("bwPlusBtn").addEventListener("click", () => adjustBodyweight(0.1));
+
+    // Chart Toggle
+    document.getElementById("chartModeVolumeBtn").addEventListener("click", () => {
+      chartMode = "volume";
+      renderChart();
+    });
+    document.getElementById("chartModeBwBtn").addEventListener("click", () => {
+      chartMode = "bw";
+      renderChart();
+    });
+
+    // Exercise Quick Chips
+    document.querySelectorAll(".preset-chip").forEach((chip) => {
+      chip.addEventListener("click", (e) => {
+        const [name, weight] = e.currentTarget.dataset.preset.split("|");
+        document.getElementById("liftNameInput").value = name;
+        document.getElementById("liftWeightInput").value = weight;
+      });
+    });
+
+    document.getElementById("addDraftSetBtn").addEventListener("click", () => {
+      const last = draftSets.length > 0 ? draftSets[draftSets.length - 1] : 10;
+      draftSets.push(last);
+      renderDraftSets();
+    });
+
+    // Save Exercise to Workout -> auto-pushes JSON to Drive
+    document.getElementById("addLiftForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("liftNameInput").value.trim();
+      const weightKg = Math.max(0, Number(document.getElementById("liftWeightInput").value) || 0);
+      const validSets = draftSets.map((r) => ({ reps: Math.max(1, Number(r) || 1) }));
+      if (!name || validSets.length === 0) return;
+
+      commitChange((draft) => {
+        let session = draft.workouts.find((w) => w.date === activeDate);
+        if (!session) {
+          session = { date: activeDate, lifts: [] };
+          draft.workouts.push(session);
+        }
+        session.lifts.push({
+          id: `lift-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name,
+          weightKg,
+          sets: validSets
+        });
+      });
+
+      document.getElementById("liftNameInput").value = "";
+    });
+
+    // Add Calorie Entry -> auto-pushes JSON to Drive
+    document.getElementById("addCalorieForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("foodNameInput").value.trim();
+      const kcal = Number(document.getElementById("foodKcalInput").value) || 0;
+      if (!name || kcal <= 0) return;
+
+      commitChange((draft) => {
+        draft.calories.push({
+          id: `cal-${Date.now()}`,
+          date: activeDate,
+          name,
+          kcal
+        });
+      });
+
+      document.getElementById("foodNameInput").value = "";
+      document.getElementById("foodKcalInput").value = "";
+    });
+
+    // Manual Sync & JSON Export
+    document.getElementById("syncNowBtn").addEventListener("click", () => {
+      pullAndReconcileDrive();
+    });
+
+    document.getElementById("exportBtn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `workout-tracker-${todayISO()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // Initial boot
+    renderDraftSets();
+    renderAll();
+    pullAndReconcileDrive();
+  </script>
+</body>
+</html>
